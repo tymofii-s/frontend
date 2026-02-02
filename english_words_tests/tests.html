@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Тести</title>
+    <style>
+        :root{
+            --bg: #0f1113;
+            --card: #121417;
+            --text: #e6eef3;
+            --muted: #a8b0b6;
+            --accent: #4CAF50;
+            --link: #56b6c2;
+            --danger: #e05252;
+        }
+        /* Mobile-first */
+        body { font-family: Arial, sans-serif; margin:0; padding:16px; background:var(--bg); color:var(--text); }
+        header { margin-bottom:18px; display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+        a { color: var(--link); text-decoration: none; font-weight:600; }
+        .test-area { margin: 20px 0; }
+        .word-list { font-size: 16px; color: var(--muted); margin-bottom: 12px; }
+        .test-item { margin: 12px 0; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+        input { padding: 10px; font-size: 16px; width: 100%; box-sizing: border-box; max-width: 320px; border-radius:6px; border:1px solid rgba(255,255,255,0.04); background:#0c0d0e; color:var(--text); }
+        button { padding: 10px 14px; font-size: 16px; margin: 12px 0; width:100%; background:var(--accent); color:#071012; border:none; border-radius:8px; cursor:pointer; }
+        .correct { color: #a7e19b; }
+        .incorrect { color: #ffb3b3; }
+        .answer { margin-left: 10px; font-weight: bold; color: var(--muted); }
+        #main_page_link { color: cadetblue; }
+        #testContainer { max-width:100%; margin:0 auto; background:var(--card); padding:16px; border-radius:10px; box-shadow: 0 6px 18px rgba(0,0,0,0.6); border:1px solid rgba(255,255,255,0.03); }
+        #loading, #noWords { margin-top:10px; color:var(--muted); }
+
+        @media (min-width:700px) {
+            body { padding:40px 16px; }
+            #testContainer { max-width:640px; margin:40px auto; }
+            input { width:320px; }
+            button { width:auto; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <a href="add.html">Додати слово</a>
+        <a href="tests.html">Тести</a>
+        <a href="../main.html" id="main_page_link">На головну</a>
+    </header>
+
+    <h1>Тести</h1>
+    
+    <div id="testContainer" style="display:none">
+        <div class="word-list">
+            Використайте ці слова: <span id="wordList"></span>
+        </div>
+        <div id="testArea"></div>
+        <button id="checkButton">Перевірити</button>
+        <div id="results"></div>
+    </div>
+    
+    <div id="loading">Завантаження тесту...</div>
+    <div id="noWords" style="display:none">
+        Немає слів для тестування сьогодні.<br>
+        <button onclick="location.reload()">Оновити</button>
+    </div>
+
+    <script>
+        const API_BASE = 'https://forest-diamondlike-administratively.ngrok-free.dev/';
+        
+        async function loadTest() {
+            try {
+                const res = await fetch(`${API_BASE}/words/for_test`);
+                const data = await res.json();
+                
+                if (!data.words || data.words.length === 0) {
+                    document.getElementById('loading').style.display = 'none';
+                    document.getElementById('noWords').style.display = 'block';
+                    return;
+                }
+
+                // Show test container
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('testContainer').style.display = 'block';
+
+                // Show Ukrainian words list
+                const ukWords = data.words.map(w => w.uk).sort();
+                document.getElementById('wordList').textContent = ukWords.join(', ');
+
+                // Create test items
+                const testArea = document.getElementById('testArea');
+                testArea.innerHTML = '';
+                
+                data.words.forEach((word, i) => {
+                    const div = document.createElement('div');
+                    div.className = 'test-item';
+                    div.innerHTML = `
+                        ${word.en} - <input type="text" data-answer="${word.uk}" />
+                        <span class="answer" style="display:none"></span>
+                    `;
+                    testArea.appendChild(div);
+                });
+
+                // Setup check button
+                document.getElementById('checkButton').onclick = checkAnswers;
+            } catch (err) {
+                document.getElementById('loading').textContent = 
+                    'Помилка завантаження тесту. Спробуйте оновити сторінку.';
+            }
+        }
+
+        function checkAnswers() {
+            let correct = 0;
+            const items = document.querySelectorAll('.test-item');
+            
+            items.forEach(item => {
+                const input = item.querySelector('input');
+                const answer = item.querySelector('.answer');
+                const userAnswer = input.value.trim().toLowerCase();
+                const correctAnswer = input.dataset.answer.toLowerCase();
+
+                answer.style.display = 'inline';
+                answer.textContent = correctAnswer;
+
+                if (userAnswer === correctAnswer) {
+                    correct++;
+                    input.className = 'correct';
+                } else {
+                    input.className = 'incorrect';
+                }
+            });
+
+            const results = document.getElementById('results');
+            results.textContent = `Результат: ${correct} з ${items.length} правильно`;
+        }
+
+        // Start loading when page opens
+        loadTest();
+    </script>
+</body>
+</html>

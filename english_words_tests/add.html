@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Добавити слово</title>
+  <style>
+    :root{
+      --bg:#0f1113;
+      --card:#121417;
+      --text:#e6eef3;
+      --muted:#a8b0b6;
+      --accent:#4CAF50;
+      --link:#56b6c2;
+      --danger:#e05252;
+    }
+    /* Mobile-first */
+    body { font-family: Arial, sans-serif; margin:0; padding:16px; background:var(--bg); color:var(--text); }
+    header { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px; align-items:center; }
+    a { color: var(--link); text-decoration:none; font-weight:600; }
+    label { display:block; margin-top:12px; font-weight:600; color:var(--muted); }
+    input { width:100%; padding:12px; font-size:16px; box-sizing:border-box; border:1px solid rgba(255,255,255,0.04); background:#0c0d0e; color:var(--text); border-radius:8px; }
+    button { margin-top:12px; padding:10px 14px; font-size:16px; width:100%; background:var(--accent); color:#071012; border:none; border-radius:8px; cursor:pointer; }
+    .status { margin-top:12px; color:var(--muted); }
+    ul { margin-top:12px; padding-left:16px; }
+    #wordsList { margin-top:12px; }
+    #refresh, #deleteLast, #deleteAll { width:100%; padding:10px; border-radius:8px; border:none; margin-top:8px; }
+    #deleteLast, #deleteAll { background:var(--danger); color:#fff; }
+    #refresh { background:var(--link); color:#071012; }
+    #main_page_link { color: cadetblue; }
+
+    @media (min-width:700px) {
+      body { padding:40px 16px; }
+      .page { max-width:720px; margin:40px auto; background:var(--card); padding:20px; border-radius:10px; box-shadow:0 6px 18px rgba(0,0,0,0.6); border:1px solid rgba(255,255,255,0.03); }
+      input { max-width:420px; }
+      button { width:auto; }
+      #refresh, #deleteLast, #deleteAll { display:inline-block; margin-right:8px; width:auto; padding:10px 14px; border-radius:8px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="add.html">Додати слово</a>
+    <a href="tests.html">Тести</a>
+    <a href="../main.html" id="main_page_link">На головну</a>
+  </header>
+
+  <h1>Додати англійське слово</h1>
+  <form id="wordForm">
+    <label>English:
+      <input id="enInput" name="en" required autocomplete="off" />
+    </label>
+    <label>Українською:
+      <input id="ukInput" name="uk" required autocomplete="off" />
+    </label>
+    <button type="submit">Додати</button>
+  </form>
+
+  <div class="status" id="status"></div>
+
+  <h2>Слова</h2>
+  <button id="refresh">Оновити список</button>
+  <button id="deleteLast">Видалити останнє</button>
+  <button id="deleteAll">Очистити все</button>
+  <ul id="wordsList"></ul>
+
+  <script>
+    // використовувати явну адресу Flask API
+    const API_BASE = 'https://forest-diamondlike-administratively.ngrok-free.dev/';
+
+    const form = document.getElementById('wordForm');
+    const status = document.getElementById('status');
+    const list = document.getElementById('wordsList');
+    const refreshBtn = document.getElementById('refresh');
+
+    async function fetchWords() {
+      list.innerHTML = 'Завантаження...';
+      try {
+        const res = await fetch(API_BASE + '/words');
+        const data = await res.json();
+        list.innerHTML = '';
+        
+        // Sort dates in reverse order (newest first)
+        const dates = Object.keys(data).sort().reverse();
+        
+        dates.forEach(date => {
+          const dateHeader = document.createElement('h3');
+          dateHeader.textContent = new Date(date).toLocaleDateString('uk-UA', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+          });
+          list.appendChild(dateHeader);
+          
+          const ul = document.createElement('ul');
+          data[date].forEach(w => {
+            const li = document.createElement('li');
+            li.textContent = `${w.en} — ${w.uk}`;
+            ul.appendChild(li);
+          });
+          list.appendChild(ul);
+        });
+        
+        if (dates.length === 0) {
+          list.innerHTML = '<li>Порожньо</li>';
+        }
+      } catch (err) {
+        list.innerHTML = '<li>Помилка при завантаженні</li>';
+      }
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const en = document.getElementById('enInput').value.trim();
+      const uk = document.getElementById('ukInput').value.trim();
+      if (!en || !uk) {
+        status.textContent = 'Потрібні обидва поля.';
+        return;
+      }
+      status.textContent = 'Відправка...';
+      try {
+        const res = await fetch(API_BASE + '/add', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ en, uk })
+        });
+        const data = await res.json();
+        if (res.status === 201 || data.status === 'exists') {
+          document.getElementById('enInput').value = '';
+          document.getElementById('ukInput').value = '';
+          fetchWords();
+        } else {
+          status.textContent = data.error || 'Сталася помилка';
+        }
+      } catch (err) {
+        status.textContent = 'Не вдалося відправити запит.';
+      }
+    });
+
+    refreshBtn.addEventListener('click', fetchWords);
+
+    // Додаємо обробники для нових кнопок
+    document.getElementById('deleteLast').addEventListener('click', async () => {
+      try {
+        const res = await fetch(API_BASE + '/delete/last', {
+          method: 'POST'
+        });
+        if (res.ok) {
+          fetchWords();
+        } else {
+          const data = await res.json();
+          status.textContent = data.error || 'Помилка при видаленні';
+        }
+      } catch (err) {
+        status.textContent = 'Помилка при видаленні';
+      }
+    });
+
+    document.getElementById('deleteAll').addEventListener('click', async () => {
+      if (prompt('Ви впевнені що хочете видалити всі слова? Введіть 1234 для підтвердження.') !== '1234') {
+        return;
+      }
+      try {
+        const res = await fetch(API_BASE + '/delete/all', {
+          method: 'POST'
+        });
+        if (res.ok) {
+          fetchWords();
+        } else {
+          status.textContent = 'Помилка при очищенні списку';
+        }
+      } catch (err) {
+        status.textContent = 'Помилка при очищенні списку';
+      }
+    });
+
+    // load initial list
+    fetchWords();
+  </script>
+</body>
+</html>
